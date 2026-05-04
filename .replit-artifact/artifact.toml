@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "Phanda Order"
+version = "1.0.0"
+id = "artifacts/phanda-order"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 18369
+
+[services.development]
+run = "pnpm --filter @workspace/phanda-order run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/phanda-order", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/phanda-order", "run", "serve" ]
+
+[services.env]
+PORT = "18369"
+BASE_PATH = "/"
