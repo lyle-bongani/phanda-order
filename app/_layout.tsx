@@ -67,6 +67,18 @@ function RootLayoutNav() {
           gestureDirection: "vertical",
         }}
       />
+      <Stack.Screen
+        name="onboarding"
+        options={{ headerShown: false, animation: "fade", animationDuration: 300 }}
+      />
+      <Stack.Screen
+        name="settings"
+        options={{
+          headerShown: false,
+          animation: "slide_from_right",
+          animationDuration: 280,
+        }}
+      />
     </Stack>
   );
 }

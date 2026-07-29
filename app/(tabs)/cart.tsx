@@ -69,6 +69,14 @@ function CartItemRow({ item }: { item: CartItem }) {
   );
 }
 
+const PAYMENT_METHODS = [
+  { id: "cash", label: "Cash on Delivery", icon: "dollar-sign" as const, desc: "Pay when your order arrives" },
+  { id: "ecocash", label: "EcoCash", icon: "smartphone" as const, desc: "Pay via EcoCash mobile money" },
+  { id: "onemoney", label: "OneMoney", icon: "smartphone" as const, desc: "Pay via OneMoney mobile money" },
+  { id: "paynow", label: "PayNow", icon: "zap" as const, desc: "Zimbabwe online payment gateway" },
+  { id: "card", label: "Card (Coming soon)", icon: "credit-card" as const, desc: "Visa / Mastercard", disabled: true },
+];
+
 export default function CartScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -77,6 +85,7 @@ export default function CartScreen() {
   const [address, setAddress] = useState(() => userProfile.savedAddresses[0] ?? "");
   const [isPlacing, setIsPlacing] = useState(false);
   const [showSavedPicker, setShowSavedPicker] = useState(false);
+  const [selectedPayment, setSelectedPayment] = useState("cash");
 
   useEffect(() => {
     if (!address && userProfile.savedAddresses.length > 0) {
@@ -89,8 +98,6 @@ export default function CartScreen() {
   const total = cartTotal + deliveryFee;
   const savedAddresses = userProfile.savedAddresses;
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-
   const handlePlaceOrder = async () => {
     if (!address.trim()) {
       Alert.alert("Delivery address needed", "Please enter your delivery address.");
@@ -99,7 +106,8 @@ export default function CartScreen() {
     setIsPlacing(true);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const trimmed = address.trim();
-    const orderId = placeOrder(trimmed);
+    const pm = PAYMENT_METHODS.find((p) => p.id === selectedPayment);
+    const orderId = placeOrder(trimmed, pm?.label ?? "Cash on Delivery");
     setIsPlacing(false);
     setAddress("");
     if (orderId) {
@@ -123,9 +131,6 @@ export default function CartScreen() {
     return (
       <ScreenTransition type="slideRight">
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-          <View style={[styles.header, { paddingTop: topPad + 16, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-            <Text style={[styles.headerTitle, { color: colors.foreground }]}>Cart</Text>
-          </View>
           <View style={styles.emptyState}>
             <Feather name="shopping-cart" size={48} color={colors.border} />
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>Your cart is empty</Text>
@@ -145,13 +150,6 @@ export default function CartScreen() {
   return (
     <ScreenTransition type="slideRight">
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 16, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Cart</Text>
-        {restaurant && (
-          <Text style={[styles.headerSubtitle, { color: colors.mutedForeground }]}>{restaurant.name}</Text>
-        )}
-      </View>
-
       <KeyboardAwareScrollViewCompat
         contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 120 + (Platform.OS === "web" ? 14 : 0) }]}
         keyboardShouldPersistTaps="handled"
@@ -250,6 +248,33 @@ export default function CartScreen() {
         </View>
 
         <View style={[styles.section, { backgroundColor: colors.card, borderRadius: colors.radius }]}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Payment method</Text>
+          {PAYMENT_METHODS.map((method) => (
+            <Pressable
+              key={method.id}
+              onPress={() => { if (!method.disabled) { setSelectedPayment(method.id); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } }}
+              style={[
+                styles.paymentRow,
+                {
+                  borderColor: selectedPayment === method.id ? colors.primary : colors.border,
+                  backgroundColor: selectedPayment === method.id ? colors.secondary : colors.muted,
+                  opacity: method.disabled ? 0.5 : 1,
+                },
+              ]}
+            >
+              <View style={[styles.paymentIconWrap, { backgroundColor: selectedPayment === method.id ? colors.primary : colors.border }]}>
+                <Feather name={method.icon} size={16} color={selectedPayment === method.id ? "#FFF" : colors.mutedForeground} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.paymentLabel, { color: method.disabled ? colors.mutedForeground : colors.foreground }]}>{method.label}</Text>
+                <Text style={[styles.paymentDesc, { color: colors.mutedForeground }]}>{method.desc}</Text>
+              </View>
+              {selectedPayment === method.id && <Feather name="check-circle" size={18} color={colors.primary} />}
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={[styles.section, { backgroundColor: colors.card, borderRadius: colors.radius }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Order summary</Text>
           <View style={styles.summaryRow}>
             <Text style={[styles.summaryLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
@@ -288,13 +313,6 @@ export default function CartScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  headerTitle: { fontSize: 24, fontFamily: "Inter_700Bold" },
-  headerSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", marginTop: 2 },
   emptyState: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 40 },
   emptyTitle: { fontSize: 20, fontFamily: "Inter_600SemiBold" },
   emptySubtext: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center" },
@@ -383,4 +401,16 @@ const styles = StyleSheet.create({
   },
   placeOrderBtn: { paddingVertical: 16, alignItems: "center" },
   placeOrderText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  paymentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    gap: 12,
+    marginBottom: 8,
+  },
+  paymentIconWrap: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  paymentLabel: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  paymentDesc: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 },
 });

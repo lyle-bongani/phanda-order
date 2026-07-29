@@ -1,3 +1,4 @@
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -31,7 +32,7 @@ const ROLES: RoleCard[] = [
     label: "Order Food",
     subtitle: "Browse restaurants and get meals delivered to you",
     icon: "bag-handle",
-    color: "#C0392B",
+    color: "#1B3CC0",
   },
   {
     role: "rider",
@@ -215,12 +216,16 @@ export default function RoleSelectScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.topSection, { paddingTop: topPad + 20, backgroundColor: colors.card }]}>
-        <View style={[styles.brandIcon, { backgroundColor: colors.secondary }]}>
-          <Ionicons name="storefront" size={32} color={colors.primary} />
+        <View style={[styles.brandIcon, { backgroundColor: colors.primary }]}>
+          <Image
+            source={require("@/assets/images/logo p only.jpeg")}
+            style={styles.brandLogo}
+            contentFit="cover"
+          />
         </View>
         <Text style={[styles.brandTitle, { color: colors.foreground }]}>Phanda Order</Text>
         <Text style={[styles.brandSubtitle, { color: colors.mutedForeground }]}>
-          Fast food delivery in Bulawayo CBD
+          Hustle delivered.
         </Text>
       </View>
 
@@ -261,6 +266,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 14,
+    overflow: "hidden",
+  },
+  brandLogo: {
+    width: 72,
+    height: 72,
   },
   brandTitle: {
     fontSize: 28,

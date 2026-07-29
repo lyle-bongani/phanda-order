@@ -61,11 +61,11 @@ export default function DeliveryMap({ restaurantId, restaurantName, deliveryAddr
           coordinate={deliveryCoord}
           title="Your location"
           description={deliveryAddress}
-          pinColor="#C0392B"
+          pinColor="#1B3CC0"
         />
         <Polyline
           coordinates={[restaurantCoord, deliveryCoord]}
-          strokeColor="#C0392B"
+          strokeColor="#1B3CC0"
           strokeWidth={3}
           lineDashPattern={[8, 4]}
         />

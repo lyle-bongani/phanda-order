@@ -17,10 +17,10 @@ import { ScreenTransition } from "@/components/ScreenTransition";
 
 const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }> = {
   placed: { label: "Order placed", color: "#F5A623", icon: "receipt-outline" },
-  accepted: { label: "Accepted", color: "#C0392B", icon: "checkmark-circle-outline" },
+  accepted: { label: "Accepted", color: "#1B3CC0", icon: "checkmark-circle-outline" },
   preparing: { label: "Preparing", color: "#8B5CF6", icon: "time-outline" },
   ready: { label: "Ready", color: "#10B981", icon: "checkmark-done-outline" },
-  out_for_delivery: { label: "On the way", color: "#C0392B", icon: "bicycle-outline" },
+  out_for_delivery: { label: "On the way", color: "#1B3CC0", icon: "bicycle-outline" },
   delivered: { label: "Delivered", color: "#27AE60", icon: "checkmark-circle" },
   cancelled: { label: "Cancelled", color: "#EF4444", icon: "close-circle-outline" },
 };
@@ -58,8 +58,10 @@ function OrderCard({ order, onPress }: { order: Order; onPress: () => void }) {
         <View style={styles.orderFooter}>
           <Text style={[styles.orderTotal, { color: colors.foreground }]}>${order.total.toFixed(2)}</Text>
           <View style={styles.chevronRow}>
-            <Text style={[styles.trackText, { color: colors.primary }]}>Track order</Text>
-            <Feather name="chevron-right" size={14} color={colors.primary} />
+            <Text style={[styles.trackText, { color: colors.primary }]}>
+              {order.status === "delivered" ? "View Receipt" : "Track order"}
+            </Text>
+            <Feather name={order.status === "delivered" ? "file-text" : "chevron-right"} size={14} color={colors.primary} />
           </View>
         </View>
       </View>
@@ -73,18 +75,12 @@ export default function OrdersScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-
   const activeOrders = orders.filter((o) => o.status !== "delivered" && o.status !== "cancelled");
   const pastOrders = orders.filter((o) => o.status === "delivered" || o.status === "cancelled");
 
   return (
     <ScreenTransition type="fade">
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad + 16, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>My Orders</Text>
-      </View>
-
       <FlatList
         data={[...activeOrders, ...pastOrders]}
         keyExtractor={(item) => item.id}
@@ -126,12 +122,6 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-  },
-  headerTitle: { fontSize: 24, fontFamily: "Inter_700Bold" },
   listContent: { paddingHorizontal: 20, paddingTop: 8 },
   sectionLabel: {
     fontSize: 11,

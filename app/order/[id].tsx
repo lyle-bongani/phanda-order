@@ -5,17 +5,20 @@ import {
   Alert,
   Animated,
   Easing,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import Reanimated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useAppContext, type OrderStatus } from "@/context/AppContext";
+import { useAppContext, type DriverInfo, type OrderStatus } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import DeliveryMap from "@/components/DeliveryMap";
 
@@ -23,8 +26,8 @@ const STATUS_STEPS: { status: OrderStatus; label: string; sublabel: string; icon
   { status: "placed", label: "Order placed", sublabel: "We received your order", icon: "receipt-outline" },
   { status: "accepted", label: "Accepted", sublabel: "Restaurant confirmed your order", icon: "checkmark-circle-outline" },
   { status: "preparing", label: "Preparing", sublabel: "Your food is being cooked", icon: "flame-outline" },
-  { status: "ready", label: "Ready for pickup", sublabel: "Food is ready, rider on the way", icon: "checkmark-done-outline" },
-  { status: "out_for_delivery", label: "On the way", sublabel: "Your rider is heading to you", icon: "bicycle-outline" },
+  { status: "ready", label: "Ready for pickup", sublabel: "Food is ready, driver on the way", icon: "checkmark-done-outline" },
+  { status: "out_for_delivery", label: "On the way", sublabel: "Your driver is heading to you", icon: "bicycle-outline" },
   { status: "delivered", label: "Delivered", sublabel: "Enjoy your meal!", icon: "home-outline" },
 ];
 
@@ -212,9 +215,157 @@ function CountdownTimer({ order }: { order: { status: OrderStatus; statusChanged
         {minutes > 0 ? `${minutes}:${secs.toString().padStart(2, "0")}` : `${secs}s`}
       </Text>
       <Text style={styles.timeSubtext}>
-        {order.status === "out_for_delivery" ? "Your rider is on the way" : "Preparing your order"}
+        {order.status === "out_for_delivery" ? "Your driver is on the way" : "Preparing your order"}
       </Text>
     </View>
+  );
+}
+
+const VEHICLE_ICON_MAP: Record<string, keyof typeof Ionicons.glyphMap> = {
+  car: "car-outline",
+  motorbike: "bicycle-outline",
+  bicycle: "bicycle-outline",
+  on_foot: "walk-outline",
+};
+
+const VEHICLE_LABEL_MAP: Record<string, string> = {
+  car: "Car",
+  motorbike: "Motorbike",
+  bicycle: "Bicycle",
+  on_foot: "On foot",
+};
+
+function DriverCard({ driverInfo, colors }: { driverInfo: DriverInfo; colors: ReturnType<typeof useColors> }) {
+  const isRestaurantOwned = driverInfo.driverType === "restaurant_owned";
+  const vehicleIcon = VEHICLE_ICON_MAP[driverInfo.vehicleType] ?? "bicycle-outline";
+  const vehicleLabel = VEHICLE_LABEL_MAP[driverInfo.vehicleType] ?? driverInfo.vehicleType;
+  const maskedId = driverInfo.nationalId
+    ? `ID ···· ${driverInfo.nationalId.slice(-4)}`
+    : null;
+
+  const handleCallDriver = () => {
+    Alert.alert("Call driver", `Calling ${driverInfo.name}…\n(Phone calls are not available in this demo)`, [
+      { text: "OK" },
+    ]);
+  };
+
+  return (
+    <View style={[driverStyles.card, { backgroundColor: colors.card, borderRadius: colors.radius }]}>
+      {/* Left: avatar */}
+      <View style={[driverStyles.avatar, { backgroundColor: colors.secondary }]}>
+        <Ionicons name={vehicleIcon} size={26} color={colors.primary} />
+      </View>
+
+      {/* Middle: info */}
+      <View style={driverStyles.info}>
+        <View style={driverStyles.nameRow}>
+          <Text style={[driverStyles.name, { color: colors.foreground }]}>{driverInfo.name || "Phanda Driver"}</Text>
+          <View
+            style={[
+              driverStyles.typeBadge,
+              { backgroundColor: isRestaurantOwned ? "#FFF8EC" : colors.secondary, borderColor: isRestaurantOwned ? "#F5A623" : colors.primary + "40" },
+            ]}
+          >
+            <Text style={[driverStyles.typeBadgeText, { color: isRestaurantOwned ? "#B45309" : colors.primary }]}>
+              {isRestaurantOwned ? "Restaurant Staff" : "Phanda Network"}
+            </Text>
+          </View>
+        </View>
+        <Text style={[driverStyles.vehicleText, { color: colors.mutedForeground }]}>
+          {vehicleLabel}
+        </Text>
+        {maskedId && (
+          <Text style={[driverStyles.idText, { color: colors.mutedForeground }]}>{maskedId}</Text>
+        )}
+      </View>
+
+      {/* Right: call button */}
+      <Pressable
+        onPress={handleCallDriver}
+        style={({ pressed }) => [
+          driverStyles.callBtn,
+          { backgroundColor: colors.primary, borderRadius: colors.radius, opacity: pressed ? 0.8 : 1 },
+        ]}
+      >
+        <Ionicons name="call-outline" size={18} color="#FFF" />
+      </Pressable>
+    </View>
+  );
+}
+
+function StarRow({ value, onChange, label, colors }: { value: number; onChange: (v: number) => void; label: string; colors: ReturnType<typeof useColors> }) {
+  return (
+    <View style={styles.starRow}>
+      <Text style={[styles.starLabel, { color: colors.foreground }]}>{label}</Text>
+      <View style={styles.stars}>
+        {[1,2,3,4,5].map((star) => (
+          <Pressable key={star} onPress={() => onChange(star)} hitSlop={6}>
+            <Ionicons
+              name={star <= value ? "star" : "star-outline"}
+              size={28}
+              color={star <= value ? "#F5A623" : colors.border}
+            />
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function RatingModal({ order, visible, onClose, colors }: {
+  order: { id: string; restaurantName: string; rating?: { restaurantStars: number; driverStars?: number; comment?: string } };
+  visible: boolean;
+  onClose: () => void;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const { rateOrder } = useAppContext();
+  const [restaurantStars, setRestaurantStars] = useState(order.rating?.restaurantStars ?? 0);
+  const [driverStars, setDriverStars] = useState(order.rating?.driverStars ?? 0);
+  const [comment, setComment] = useState(order.rating?.comment ?? "");
+
+  const handleSubmit = () => {
+    if (restaurantStars === 0) { Alert.alert("Rate the restaurant", "Please give at least 1 star for the restaurant."); return; }
+    rateOrder(order.id, { restaurantStars, driverStars: driverStars || undefined, comment: comment.trim() || undefined });
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={[styles.ratingModal, { backgroundColor: colors.background }]}>
+        <View style={[styles.ratingHeader, { borderBottomColor: colors.border }]}>
+          <Text style={[styles.ratingTitle, { color: colors.foreground }]}>Rate your order</Text>
+          <Pressable onPress={onClose} style={[styles.ratingClose, { backgroundColor: colors.muted }]}>
+            <Feather name="x" size={18} color={colors.foreground} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={styles.ratingBody} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.ratingSubtitle, { color: colors.mutedForeground }]}>
+            How was your experience with {order.restaurantName}?
+          </Text>
+
+          <StarRow value={restaurantStars} onChange={setRestaurantStars} label="Restaurant" colors={colors} />
+          <StarRow value={driverStars} onChange={setDriverStars} label="Delivery driver" colors={colors} />
+
+          <Text style={[styles.commentLabel, { color: colors.mutedForeground }]}>Leave a comment (optional)</Text>
+          <TextInput
+            value={comment}
+            onChangeText={setComment}
+            placeholder="Tell us about your experience..."
+            placeholderTextColor={colors.mutedForeground}
+            multiline
+            numberOfLines={4}
+            style={[styles.commentInput, { backgroundColor: colors.muted, borderColor: colors.border, color: colors.foreground }]}
+          />
+
+          <Pressable
+            onPress={handleSubmit}
+            style={[styles.ratingSubmitBtn, { backgroundColor: colors.primary, borderRadius: colors.radius }]}
+          >
+            <Text style={[styles.ratingSubmitText, { color: colors.primaryForeground }]}>Submit review</Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
@@ -224,6 +375,7 @@ export default function OrderTrackingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { orders, cancelOrder } = useAppContext();
+  const [showRating, setShowRating] = useState(false);
 
   const order = orders.find((o) => o.id === id);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -301,6 +453,10 @@ export default function OrderTrackingScreen() {
 
         <CountdownTimer order={order} />
 
+        {(order.status === "out_for_delivery" || order.status === "delivered") && order.driverInfo && (
+          <DriverCard driverInfo={order.driverInfo} colors={colors} />
+        )}
+
         <View style={[styles.timelineCard, { backgroundColor: colors.card, borderRadius: colors.radius }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Order status</Text>
           {STATUS_STEPS.map((step, index) => {
@@ -351,6 +507,112 @@ export default function OrderTrackingScreen() {
           </View>
         </View>
 
+        {order.status === "delivered" && (
+          <View style={[styles.receiptCard, { backgroundColor: colors.card, borderRadius: colors.radius }]}>
+            <View style={styles.receiptHeader}>
+              <View style={styles.receiptTitleRow}>
+                <Ionicons name="receipt-outline" size={20} color={colors.primary} />
+                <Text style={[styles.sectionTitle, { color: colors.foreground, marginBottom: 0 }]}>Receipt</Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  const lines = [
+                    `PHANDA ORDER RECEIPT`,
+                    `━━━━━━━━━━━━━━━━━━━━`,
+                    `Order #${order.id.slice(-8).toUpperCase()}`,
+                    `Date: ${new Date(order.placedAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}`,
+                    ``,
+                    `From: ${order.restaurantName}`,
+                    `To: ${order.address}`,
+                    ``,
+                    `ITEMS`,
+                    ...order.items.map((i) => `  ${i.quantity}x ${i.menuItemName.padEnd(20)} $${(i.menuItemPrice * i.quantity).toFixed(2)}`),
+                    ``,
+                    `Subtotal:  $${(order.total - order.deliveryFee).toFixed(2)}`,
+                    `Delivery:  $${order.deliveryFee.toFixed(2)}`,
+                    `━━━━━━━━━━━━━━━━━━━━`,
+                    `TOTAL PAID: $${order.total.toFixed(2)}`,
+                    ``,
+                    `Thank you for ordering with Phanda!`,
+                  ];
+                  Share.share({ message: lines.join("\n"), title: "Phanda Receipt" });
+                }}
+                style={({ pressed }) => [styles.shareBtn, { backgroundColor: colors.secondary, opacity: pressed ? 0.7 : 1 }]}
+              >
+                <Feather name="share-2" size={14} color={colors.primary} />
+                <Text style={[styles.shareBtnText, { color: colors.primary }]}>Share</Text>
+              </Pressable>
+            </View>
+
+            <View style={[styles.receiptDivider, { backgroundColor: colors.border }]} />
+
+            <View style={styles.receiptMeta}>
+              <Text style={[styles.receiptMetaLabel, { color: colors.mutedForeground }]}>Order ID</Text>
+              <Text style={[styles.receiptMetaValue, { color: colors.foreground }]}>#{order.id.slice(-8).toUpperCase()}</Text>
+            </View>
+            <View style={styles.receiptMeta}>
+              <Text style={[styles.receiptMetaLabel, { color: colors.mutedForeground }]}>Date</Text>
+              <Text style={[styles.receiptMetaValue, { color: colors.foreground }]}>
+                {new Date(order.placedAt).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </Text>
+            </View>
+            <View style={styles.receiptMeta}>
+              <Text style={[styles.receiptMetaLabel, { color: colors.mutedForeground }]}>Restaurant</Text>
+              <Text style={[styles.receiptMetaValue, { color: colors.foreground }]}>{order.restaurantName}</Text>
+            </View>
+            {order.paymentMethod && (
+              <View style={styles.receiptMeta}>
+                <Text style={[styles.receiptMetaLabel, { color: colors.mutedForeground }]}>Payment</Text>
+                <Text style={[styles.receiptMetaValue, { color: colors.foreground }]}>{order.paymentMethod}</Text>
+              </View>
+            )}
+
+            <View style={[styles.receiptDivider, { backgroundColor: colors.border }]} />
+
+            {order.items.map((item) => (
+              <View key={item.menuItemId} style={styles.receiptItem}>
+                <Text style={[styles.receiptItemQty, { color: colors.mutedForeground }]}>{item.quantity}x</Text>
+                <Text style={[styles.receiptItemName, { color: colors.foreground }]}>{item.menuItemName}</Text>
+                <Text style={[styles.receiptItemPrice, { color: colors.foreground }]}>${(item.menuItemPrice * item.quantity).toFixed(2)}</Text>
+              </View>
+            ))}
+
+            <View style={[styles.receiptDivider, { backgroundColor: colors.border }]} />
+
+            <View style={styles.receiptMeta}>
+              <Text style={[styles.receiptMetaLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
+              <Text style={[styles.receiptMetaValue, { color: colors.foreground }]}>${(order.total - order.deliveryFee).toFixed(2)}</Text>
+            </View>
+            <View style={styles.receiptMeta}>
+              <Text style={[styles.receiptMetaLabel, { color: colors.mutedForeground }]}>Delivery fee</Text>
+              <Text style={[styles.receiptMetaValue, { color: colors.foreground }]}>${order.deliveryFee.toFixed(2)}</Text>
+            </View>
+            <View style={[styles.receiptTotal, { borderTopColor: colors.border }]}>
+              <Text style={[styles.receiptTotalLabel, { color: colors.foreground }]}>Total paid</Text>
+              <Text style={[styles.receiptTotalValue, { color: colors.primary }]}>${order.total.toFixed(2)}</Text>
+            </View>
+          </View>
+        )}
+
+        {order.status === "delivered" && (
+          <Pressable
+            onPress={() => setShowRating(true)}
+            style={({ pressed }) => [
+              styles.rateBtn,
+              {
+                backgroundColor: order.rating ? colors.muted : colors.primary,
+                borderRadius: colors.radius,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="star-outline" size={18} color={order.rating ? colors.mutedForeground : "#FFF"} />
+            <Text style={[styles.rateBtnText, { color: order.rating ? colors.mutedForeground : "#FFF" }]}>
+              {order.rating ? `Rated ${order.rating.restaurantStars}★ — Edit review` : "Rate this order"}
+            </Text>
+          </Pressable>
+        )}
+
         {(order.status === "placed" || order.status === "accepted") && (
           <Pressable
             onPress={handleCancelOrder}
@@ -364,6 +626,13 @@ export default function OrderTrackingScreen() {
           </Pressable>
         )}
       </Reanimated.ScrollView>
+
+      <RatingModal
+        order={order}
+        visible={showRating}
+        onClose={() => setShowRating(false)}
+        colors={colors}
+      />
     </View>
   );
 }
@@ -493,4 +762,85 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   cancelBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#EF4444" },
+  receiptCard: {
+    padding: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  receiptHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  receiptTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  shareBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
+  shareBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  receiptDivider: { height: 1, marginVertical: 10 },
+  receiptMeta: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4 },
+  receiptMetaLabel: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  receiptMetaValue: { fontSize: 13, fontFamily: "Inter_500Medium", maxWidth: "60%", textAlign: "right" },
+  receiptItem: { flexDirection: "row", alignItems: "center", paddingVertical: 6, gap: 8 },
+  receiptItemQty: { fontSize: 13, fontFamily: "Inter_500Medium", width: 28 },
+  receiptItemName: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  receiptItemPrice: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  receiptTotal: { flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, paddingTop: 10, marginTop: 4 },
+  receiptTotalLabel: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  receiptTotalValue: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  rateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+  },
+  rateBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  ratingModal: { flex: 1 },
+  ratingHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  ratingTitle: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  ratingClose: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  ratingBody: { padding: 20, gap: 4 },
+  ratingSubtitle: { fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 16 },
+  starRow: { marginBottom: 20 },
+  starLabel: { fontSize: 15, fontFamily: "Inter_600SemiBold", marginBottom: 8 },
+  stars: { flexDirection: "row", gap: 8 },
+  commentLabel: { fontSize: 13, fontFamily: "Inter_500Medium", marginTop: 8, marginBottom: 6 },
+  commentInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    height: 100,
+    textAlignVertical: "top",
+  },
+  ratingSubmitBtn: { paddingVertical: 16, alignItems: "center", marginTop: 16 },
+  ratingSubmitText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+});
+
+const driverStyles = StyleSheet.create({
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    gap: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  avatar: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
+  info: { flex: 1, gap: 3 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  name: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  typeBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1 },
+  typeBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  vehicleText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  idText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  callBtn: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
 });

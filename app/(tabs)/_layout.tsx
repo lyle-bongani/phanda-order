@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 
 import { useAppContext } from "@/context/AppContext";
 
-const RED = "#C0392B";
+const BRAND_BLUE = "#1B3CC0";
 const ACTIVE_TINT = "#FFFFFF";
 const INACTIVE_TINT = "rgba(255,255,255,0.5)";
 
@@ -22,7 +22,7 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: INACTIVE_TINT,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: RED,
+          backgroundColor: BRAND_BLUE,
           borderTopWidth: 0,
           borderRadius: 40,
           marginHorizontal: 24,

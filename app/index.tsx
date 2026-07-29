@@ -5,7 +5,7 @@ import { useAppContext } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 
 export default function IndexScreen() {
-  const { role, isLoading } = useAppContext();
+  const { role, isLoading, hasSeenOnboarding } = useAppContext();
   const colors = useColors();
 
   if (isLoading) {
@@ -16,6 +16,7 @@ export default function IndexScreen() {
     );
   }
 
+  if (!hasSeenOnboarding) return <Redirect href="/onboarding" />;
   if (!role) return <Redirect href="/role-select" />;
   if (role === "customer") return <Redirect href="/(tabs)" />;
   if (role === "rider") return <Redirect href="/rider" />;

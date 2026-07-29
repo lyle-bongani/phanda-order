@@ -22,33 +22,39 @@ const NEXT_STATUS: Partial<Record<OrderStatus, { status: OrderStatus; label: str
   preparing: { status: "ready", label: "Mark Ready" },
 };
 
-const STATUS_LABELS: Partial<Record<OrderStatus, string>> = {
-  placed: "New order",
-  accepted: "Accepted",
-  preparing: "Preparing",
-  ready: "Ready for pickup",
+const STATUS_CONFIG: Partial<Record<OrderStatus, { label: string; color: string; icon: keyof typeof Ionicons.glyphMap }>> = {
+  placed: { label: "New order", color: "#F5A623", icon: "receipt-outline" },
+  accepted: { label: "Accepted", color: "#1B3CC0", icon: "checkmark-circle-outline" },
+  preparing: { label: "Preparing", color: "#8B5CF6", icon: "flame-outline" },
+  ready: { label: "Ready", color: "#10B981", icon: "checkmark-done-outline" },
 };
 
-const STATUS_COLORS: Partial<Record<OrderStatus, string>> = {
-  placed: "#F5A623",
-  accepted: "#C0392B",
-  preparing: "#8B5CF6",
-  ready: "#10B981",
-};
+function timeAgoLabel(ts: number): string {
+  const mins = Math.floor((Date.now() - ts) / 60000);
+  if (mins < 1) return "Just now";
+  if (mins === 1) return "1 min ago";
+  return `${mins} min ago`;
+}
+
+function itemsSummary(order: Order): string {
+  const all = order.items.map((i) => `${i.quantity}× ${i.menuItemName}`);
+  if (all.length <= 2) return all.join(", ");
+  return `${all[0]}, ${all[1]}, +${all.length - 2} more`;
+}
 
 function OrderCard({ order }: { order: Order }) {
   const colors = useColors();
   const { updateOrderStatus } = useAppContext();
-  const statusColor = STATUS_COLORS[order.status] ?? colors.mutedForeground;
-  const statusLabel = STATUS_LABELS[order.status] ?? order.status;
+  const cfg = STATUS_CONFIG[order.status];
+  const statusColor = cfg?.color ?? colors.mutedForeground;
+  const statusLabel = cfg?.label ?? order.status;
   const next = NEXT_STATUS[order.status];
-  const timeAgo = Math.floor((Date.now() - order.placedAt) / 60000);
 
   const handleAction = () => {
     if (!next) return;
     Alert.alert(
       next.label,
-      `Update order to "${STATUS_LABELS[next.status] ?? next.status}"?`,
+      `Move order to "${STATUS_CONFIG[next.status]?.label ?? next.status}"?`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -63,37 +69,63 @@ function OrderCard({ order }: { order: Order }) {
   };
 
   return (
-    <View style={[styles.orderCard, { backgroundColor: colors.card, borderRadius: colors.radius, borderLeftColor: statusColor }]}>
-      <View style={styles.orderCardHeader}>
-        <View>
-          <Text style={[styles.orderAddress, { color: colors.foreground }]} numberOfLines={1}>
+    <View
+      style={[
+        styles.orderCard,
+        { backgroundColor: colors.card, borderRadius: colors.radius },
+      ]}
+    >
+      {/* Top status colour band */}
+      <View style={[styles.statusBand, { backgroundColor: statusColor }]}>
+        <Ionicons name={cfg?.icon ?? "receipt-outline"} size={13} color="#FFF" />
+        <Text style={styles.statusBandText}>{statusLabel}</Text>
+        <Text style={styles.statusBandTime}>{timeAgoLabel(order.placedAt)}</Text>
+      </View>
+
+      {/* Card body */}
+      <View style={styles.cardBody}>
+        {/* Address row */}
+        <View style={styles.addressRow}>
+          <Ionicons name="location-outline" size={14} color={colors.primary} />
+          <Text style={[styles.addressText, { color: colors.foreground }]} numberOfLines={1}>
             {order.address}
           </Text>
-          <Text style={[styles.orderTime, { color: colors.mutedForeground }]}>
-            {timeAgo < 1 ? "Just now" : `${timeAgo} min ago`}
+        </View>
+
+        {/* Items summary */}
+        <Text style={[styles.itemsSummary, { color: colors.mutedForeground }]} numberOfLines={2}>
+          {itemsSummary(order)}
+        </Text>
+
+        {/* Footer: total + payment badge */}
+        <View style={styles.cardFooter}>
+          <Text style={[styles.orderTotal, { color: colors.primary }]}>
+            ${order.total.toFixed(2)}
           </Text>
+          <View style={styles.cardFooterRight}>
+            {order.paymentMethod && (
+              <View style={[styles.paymentBadge, { backgroundColor: colors.secondary }]}>
+                <Ionicons name="card-outline" size={11} color={colors.primary} />
+                <Text style={[styles.paymentBadgeText, { color: colors.primary }]} numberOfLines={1}>
+                  {order.paymentMethod}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
-        <View style={[styles.statusBadge, { backgroundColor: statusColor + "20", borderRadius: 6 }]}>
-          <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
-        </View>
-      </View>
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
-      {order.items.map((item) => (
-        <View key={item.menuItemId} style={styles.itemRow}>
-          <Text style={[styles.itemQty, { color: colors.mutedForeground }]}>{item.quantity}x</Text>
-          <Text style={[styles.itemName, { color: colors.foreground }]}>{item.menuItemName}</Text>
-          <Text style={[styles.itemPrice, { color: colors.foreground }]}>${(item.menuItemPrice * item.quantity).toFixed(2)}</Text>
-        </View>
-      ))}
-      <View style={styles.orderFooter}>
-        <Text style={[styles.orderTotal, { color: colors.primary }]}>Total: ${order.total.toFixed(2)}</Text>
+
+        {/* Action button */}
         {next && (
           <Pressable
             onPress={handleAction}
-            style={[styles.actionBtn, { backgroundColor: colors.primary, borderRadius: 8 }]}
+            style={({ pressed }) => [
+              styles.actionBtn,
+              { backgroundColor: statusColor, borderRadius: 10, opacity: pressed ? 0.85 : 1 },
+            ]}
             testID={`action-${order.id}`}
           >
-            <Text style={[styles.actionBtnText, { color: colors.primaryForeground }]}>{next.label}</Text>
+            <Ionicons name={cfg?.icon ?? "arrow-forward"} size={15} color="#FFF" />
+            <Text style={styles.actionBtnText}>{next.label}</Text>
           </Pressable>
         )}
       </View>
@@ -104,27 +136,72 @@ function OrderCard({ order }: { order: Order }) {
 export default function RestaurantOrdersScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { orders } = useAppContext();
+  const { orders, userProfile, restaurants } = useAppContext();
+  const router = useRouter();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
+  const verificationStatus = userProfile.verificationStatus ?? "unverified";
+  const isVerified = verificationStatus === "verified";
+
+  const restaurantId = userProfile.restaurantId ?? "r1";
+  const myRestaurant = restaurants.find((r) => r.id === restaurantId);
+
   const activeOrders = orders.filter(
-    (o) => o.status === "placed" || o.status === "accepted" || o.status === "preparing" || o.status === "ready"
+    (o) =>
+      o.restaurantId === restaurantId &&
+      (o.status === "placed" || o.status === "accepted" || o.status === "preparing" || o.status === "ready")
   );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Header */}
       <View style={[styles.header, { paddingTop: topPad + 16, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={[styles.headerTitle, { color: colors.foreground }]}>Incoming Orders</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.mutedForeground }]}>
-            {activeOrders.length} active order{activeOrders.length !== 1 ? "s" : ""}
-          </Text>
+          {myRestaurant && (
+            <Text style={[styles.headerSubtitle, { color: colors.mutedForeground }]}>
+              {myRestaurant.name}
+            </Text>
+          )}
         </View>
-        <View style={[styles.statusIndicator, { backgroundColor: colors.success + "18", borderRadius: 16 }]}>
-          <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
-          <Text style={[styles.statusIndicatorText, { color: colors.success }]}>Open</Text>
+        <View style={styles.headerRight}>
+          {activeOrders.length > 0 && (
+            <View style={[styles.countBadge, { backgroundColor: colors.primary }]}>
+              <Text style={styles.countBadgeText}>{activeOrders.length}</Text>
+            </View>
+          )}
+          <View style={[styles.openBadge, { backgroundColor: colors.success + "18" }]}>
+            <View style={[styles.openDot, { backgroundColor: colors.success }]} />
+            <Text style={[styles.openText, { color: colors.success }]}>Open</Text>
+          </View>
         </View>
       </View>
+
+      {/* Verification banner */}
+      {!isVerified && (
+        <Pressable
+          onPress={() => router.push("/restaurant-portal/verify")}
+          style={[
+            styles.verifyBanner,
+            {
+              backgroundColor: verificationStatus === "pending" ? "#FFF8EC" : "#FEF2F2",
+              borderBottomColor: verificationStatus === "pending" ? "#F5A623" : "#EF4444",
+            },
+          ]}
+        >
+          <Feather
+            name={verificationStatus === "pending" ? "clock" : "alert-triangle"}
+            size={14}
+            color={verificationStatus === "pending" ? "#F5A623" : "#EF4444"}
+          />
+          <Text style={[styles.verifyBannerText, { color: verificationStatus === "pending" ? "#B45309" : "#B91C1C" }]}>
+            {verificationStatus === "pending"
+              ? "Restaurant verification under review"
+              : "Complete restaurant verification to receive orders"}
+          </Text>
+          <Feather name="chevron-right" size={14} color="#9CA3AF" />
+        </Pressable>
+      )}
 
       <FlatList
         data={activeOrders}
@@ -138,7 +215,9 @@ export default function RestaurantOrdersScreen() {
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.emptyState}>
-            <Feather name="bell" size={56} color={colors.border} />
+            <View style={[styles.emptyIcon, { backgroundColor: colors.muted }]}>
+              <Feather name="bell" size={40} color={colors.mutedForeground} />
+            </View>
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No active orders</Text>
             <Text style={[styles.emptySubtext, { color: colors.mutedForeground }]}>
               New orders from customers will appear here automatically
@@ -155,41 +234,73 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,
   },
-  headerTitle: { fontSize: 24, fontFamily: "Inter_700Bold" },
-  headerSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 },
-  statusIndicator: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 6, gap: 6 },
-  statusDot: { width: 8, height: 8, borderRadius: 4 },
-  statusIndicatorText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  listContent: { padding: 20, gap: 12 },
-  orderCard: {
-    padding: 16,
-    borderLeftWidth: 4,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+  headerTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  headerSubtitle: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  countBadge: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  countBadgeText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#FFF" },
+  openBadge: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 5, gap: 5, borderRadius: 20 },
+  openDot: { width: 7, height: 7, borderRadius: 4 },
+  openText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  verifyBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
-  orderCardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
-  orderAddress: { fontSize: 15, fontFamily: "Inter_600SemiBold", maxWidth: "60%", flex: 1, marginRight: 8 },
-  orderTime: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4 },
-  statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  divider: { height: 1, marginBottom: 10 },
-  itemRow: { flexDirection: "row", alignItems: "center", paddingVertical: 4, gap: 8 },
-  itemQty: { fontSize: 13, fontFamily: "Inter_500Medium", width: 28 },
-  itemName: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
-  itemPrice: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  orderFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 },
-  orderTotal: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  actionBtn: { paddingHorizontal: 14, paddingVertical: 8 },
-  actionBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  emptyState: { alignItems: "center", paddingTop: 80, gap: 10, paddingHorizontal: 40 },
+  verifyBannerText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium" },
+  listContent: { padding: 16, gap: 12 },
+  orderCard: {
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  statusBand: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    gap: 6,
+  },
+  statusBandText: { flex: 1, fontSize: 12, fontFamily: "Inter_700Bold", color: "#FFF" },
+  statusBandTime: { fontSize: 11, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.8)" },
+  cardBody: { padding: 14, gap: 8 },
+  addressRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  addressText: { flex: 1, fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  itemsSummary: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 },
+  orderTotal: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  cardFooterRight: { flexDirection: "row", alignItems: "center", gap: 6 },
+  paymentBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    maxWidth: 130,
+  },
+  paymentBadgeText: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  actionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 13,
+    gap: 8,
+    marginTop: 4,
+  },
+  actionBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#FFF" },
+  emptyState: { alignItems: "center", paddingTop: 80, gap: 12, paddingHorizontal: 40 },
+  emptyIcon: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center" },
   emptyTitle: { fontSize: 20, fontFamily: "Inter_600SemiBold" },
   emptySubtext: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center" },
 });

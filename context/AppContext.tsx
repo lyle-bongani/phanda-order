@@ -18,10 +18,17 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 
+export type VehicleType = "car" | "motorbike" | "bicycle" | "on_foot";
+
 export interface UserProfile {
   name: string;
   phone: string;
   savedAddresses: string[];
+  restaurantId?: string;
+  verificationStatus?: "unverified" | "pending" | "verified" | "rejected";
+  ratedOrders?: string[];
+  vehicleType?: VehicleType;
+  nationalId?: string;
 }
 
 export interface MenuItem {
@@ -30,6 +37,7 @@ export interface MenuItem {
   description: string;
   price: number;
   category: string;
+  available?: boolean;
 }
 
 export interface Restaurant {
@@ -44,6 +52,12 @@ export interface Restaurant {
   isOpen: boolean;
   address: string;
   menu: MenuItem[];
+  // Zimbabwe compliance fields
+  healthCertNumber?: string;
+  lastInspectionDate?: string;
+  licenseExpiry?: string;
+  cleanlinessScore?: 1 | 2 | 3 | 4 | 5;
+  foodSafetyCert?: "haccp" | "fssc22000" | "none";
 }
 
 export interface CartItem {
@@ -53,6 +67,19 @@ export interface CartItem {
   restaurantId: string;
   restaurantName: string;
   quantity: number;
+}
+
+export interface OrderRating {
+  restaurantStars: number;
+  driverStars?: number;
+  comment?: string;
+}
+
+export interface DriverInfo {
+  name: string;
+  vehicleType: VehicleType | string;
+  nationalId?: string;
+  driverType: "phanda_network" | "restaurant_owned";
 }
 
 export interface Order {
@@ -69,6 +96,9 @@ export interface Order {
   estimatedMinutes: number;
   statusChangedAt: number;
   riderId?: string;
+  paymentMethod?: string;
+  rating?: OrderRating;
+  driverInfo?: DriverInfo;
 }
 
 export interface DeliveryJob {
@@ -81,6 +111,7 @@ export interface DeliveryJob {
   itemCount: number;
   status: "available" | "accepted" | "picked_up" | "delivered";
   acceptedAt?: number;
+  driverType?: "phanda_network" | "restaurant_owned";
 }
 
 function genId(): string {
@@ -364,18 +395,25 @@ const RESTAURANTS: Restaurant[] = [
   },
 ];
 
-const DEFAULT_PROFILE: UserProfile = { name: "", phone: "", savedAddresses: [] };
+const DEFAULT_PROFILE: UserProfile = { name: "", phone: "", savedAddresses: [], restaurantId: "r1", verificationStatus: "unverified", ratedOrders: [] };
 
 interface AppContextType {
   role: Role | null;
   isLoading: boolean;
   setRole: (role: Role | null) => void;
+  hasSeenOnboarding: boolean;
+  setHasSeenOnboarding: (value: boolean) => Promise<void>;
   userProfile: UserProfile;
   setUserProfile: (profile: UserProfile) => Promise<void>;
   addSavedAddress: (address: string) => Promise<void>;
   removeSavedAddress: (address: string) => Promise<void>;
   restaurants: Restaurant[];
   getRestaurant: (id: string) => Restaurant | undefined;
+  addMenuItem: (restaurantId: string, item: Omit<MenuItem, "id">) => void;
+  updateMenuItem: (restaurantId: string, item: MenuItem) => void;
+  removeMenuItem: (restaurantId: string, menuItemId: string) => void;
+  toggleMenuItemAvailability: (restaurantId: string, menuItemId: string) => void;
+  updateRestaurantProfile: (restaurantId: string, fields: Partial<Pick<Restaurant, "healthCertNumber" | "lastInspectionDate" | "licenseExpiry" | "cleanlinessScore" | "foodSafetyCert">>) => void;
   cart: CartItem[];
   cartRestaurantId: string | null;
   addToCart: (item: MenuItem, restaurant: Restaurant) => void;
@@ -385,9 +423,10 @@ interface AppContextType {
   cartTotal: number;
   cartCount: number;
   orders: Order[];
-  placeOrder: (address: string) => string;
+  placeOrder: (address: string, paymentMethod?: string) => string;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   cancelOrder: (orderId: string) => void;
+  rateOrder: (orderId: string, rating: OrderRating) => void;
   deliveryJobs: DeliveryJob[];
   acceptJob: (jobId: string) => void;
   updateJobStatus: (jobId: string, status: "picked_up" | "delivered") => void;
@@ -399,21 +438,28 @@ const AppContext = createContext<AppContextType | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<Role | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasSeenOnboarding, setHasSeenOnboardingState] = useState(false);
   const [userProfile, setUserProfileState] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [restaurants, setRestaurantsState] = useState<Restaurant[]>(RESTAURANTS);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartRestaurantId, setCartRestaurantId] = useState<string | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
   const [deliveryJobs, setDeliveryJobs] = useState<DeliveryJob[]>([]);
   const ordersRef = useRef<Order[]>([]);
+  const userProfileRef = useRef<UserProfile>(DEFAULT_PROFILE);
 
   useEffect(() => {
     ordersRef.current = orders;
   }, [orders]);
 
   useEffect(() => {
+    userProfileRef.current = userProfile;
+  }, [userProfile]);
+
+  useEffect(() => {
     const load = async () => {
       try {
-        const [savedRole, savedProfile, savedCart, savedCartRest, savedOrders, savedJobs] =
+        const [savedRole, savedProfile, savedCart, savedCartRest, savedOrders, savedJobs, savedRestaurants, savedOnboarding] =
           await Promise.all([
             AsyncStorage.getItem("role"),
             AsyncStorage.getItem("userProfile"),
@@ -421,6 +467,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             AsyncStorage.getItem("cartRestaurantId"),
             AsyncStorage.getItem("orders"),
             AsyncStorage.getItem("deliveryJobs"),
+            AsyncStorage.getItem("restaurants"),
+            AsyncStorage.getItem("hasSeenOnboarding"),
           ]);
         if (savedRole) setRoleState(savedRole as Role);
         if (savedProfile) setUserProfileState(JSON.parse(savedProfile));
@@ -428,6 +476,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (savedCartRest) setCartRestaurantId(savedCartRest);
         if (savedOrders) setOrders(JSON.parse(savedOrders));
         if (savedJobs) setDeliveryJobs(JSON.parse(savedJobs));
+        if (savedRestaurants) setRestaurantsState(JSON.parse(savedRestaurants));
+        if (savedOnboarding === "true") setHasSeenOnboardingState(true);
       } catch (_) {}
       setIsLoading(false);
     };
@@ -563,8 +613,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const placeOrder = useCallback(
-    (address: string): string => {
-      const restaurant = RESTAURANTS.find((r) => r.id === cartRestaurantId);
+    (address: string, paymentMethod?: string): string => {
+      const restaurant = restaurants.find((r) => r.id === cartRestaurantId);
       if (!restaurant || cart.length === 0) return "";
       const orderId = genId();
       const deliveryFee = restaurant.deliveryFee;
@@ -582,6 +632,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         placedAt: now,
         estimatedMinutes: 25,
         statusChangedAt: now,
+        paymentMethod: paymentMethod ?? "Cash on Delivery",
       };
       const job: DeliveryJob = {
         id: genId(),
@@ -605,7 +656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.removeItem("cartRestaurantId");
       return orderId;
     },
-    [cart, cartRestaurantId, cartTotal, cartCount, orders, deliveryJobs]
+    [cart, cartRestaurantId, cartTotal, cartCount, orders, deliveryJobs, restaurants]
   );
 
   const updateOrderStatus = useCallback(
@@ -649,6 +700,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const job = deliveryJobs.find((j) => j.id === jobId);
       if (job) {
         updateOrderStatus(job.orderId, "out_for_delivery");
+        // Snapshot driver identity onto the order so the customer can see who's delivering
+        const driverSnapshot: DriverInfo = {
+          name: userProfileRef.current.name || "Phanda Driver",
+          vehicleType: userProfileRef.current.vehicleType ?? "motorbike",
+          nationalId: userProfileRef.current.nationalId,
+          driverType: job.driverType ?? "phanda_network",
+        };
+        setOrders((prev) => {
+          const updated = prev.map((o) =>
+            o.id === job.orderId ? { ...o, driverInfo: driverSnapshot } : o
+          );
+          AsyncStorage.setItem("orders", JSON.stringify(updated));
+          return updated;
+        });
       }
     },
     [deliveryJobs, updateOrderStatus]
@@ -669,19 +734,99 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const activeJob = deliveryJobs.find((j) => j.status === "accepted" || j.status === "picked_up") ?? null;
 
-  const getRestaurant = useCallback((id: string) => RESTAURANTS.find((r) => r.id === id), []);
+  const getRestaurant = useCallback((id: string) => restaurants.find((r) => r.id === id), [restaurants]);
+
+  const addMenuItem = useCallback((restaurantId: string, item: Omit<MenuItem, "id">) => {
+    setRestaurantsState((prev) => {
+      const updated = prev.map((r) =>
+        r.id === restaurantId
+          ? { ...r, menu: [...r.menu, { ...item, id: genId(), available: true }] }
+          : r
+      );
+      AsyncStorage.setItem("restaurants", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const updateMenuItem = useCallback((restaurantId: string, item: MenuItem) => {
+    setRestaurantsState((prev) => {
+      const updated = prev.map((r) =>
+        r.id === restaurantId
+          ? { ...r, menu: r.menu.map((m) => (m.id === item.id ? item : m)) }
+          : r
+      );
+      AsyncStorage.setItem("restaurants", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const removeMenuItem = useCallback((restaurantId: string, menuItemId: string) => {
+    setRestaurantsState((prev) => {
+      const updated = prev.map((r) =>
+        r.id === restaurantId
+          ? { ...r, menu: r.menu.filter((m) => m.id !== menuItemId) }
+          : r
+      );
+      AsyncStorage.setItem("restaurants", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const toggleMenuItemAvailability = useCallback((restaurantId: string, menuItemId: string) => {
+    setRestaurantsState((prev) => {
+      const updated = prev.map((r) =>
+        r.id === restaurantId
+          ? { ...r, menu: r.menu.map((m) => m.id === menuItemId ? { ...m, available: m.available === false ? true : false } : m) }
+          : r
+      );
+      AsyncStorage.setItem("restaurants", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const rateOrder = useCallback((orderId: string, rating: OrderRating) => {
+    setOrders((prev) => {
+      const updated = prev.map((o) => o.id === orderId ? { ...o, rating } : o);
+      AsyncStorage.setItem("orders", JSON.stringify(updated));
+      return updated;
+    });
+    setUserProfileState((prev) => {
+      const ratedOrders = [...(prev.ratedOrders ?? []), orderId];
+      const updated = { ...prev, ratedOrders };
+      AsyncStorage.setItem("userProfile", JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const setHasSeenOnboarding = useCallback(async (value: boolean) => {
+    setHasSeenOnboardingState(value);
+    await AsyncStorage.setItem("hasSeenOnboarding", value ? "true" : "false");
+  }, []);
+
+  const updateRestaurantProfile = useCallback(
+    (restaurantId: string, fields: Partial<Pick<Restaurant, "healthCertNumber" | "lastInspectionDate" | "licenseExpiry" | "cleanlinessScore" | "foodSafetyCert">>) => {
+      setRestaurantsState((prev) => {
+        const updated = prev.map((r) => r.id === restaurantId ? { ...r, ...fields } : r);
+        AsyncStorage.setItem("restaurants", JSON.stringify(updated));
+        return updated;
+      });
+    },
+    []
+  );
 
   return (
     <AppContext.Provider
       value={{
         role, isLoading, setRole,
+        hasSeenOnboarding, setHasSeenOnboarding,
         userProfile, setUserProfile, addSavedAddress, removeSavedAddress,
-        restaurants: RESTAURANTS,
+        restaurants,
         getRestaurant,
+        addMenuItem, updateMenuItem, removeMenuItem, toggleMenuItemAvailability, updateRestaurantProfile,
         cart, cartRestaurantId,
         addToCart, removeFromCart, updateQuantity, clearCart,
         cartTotal, cartCount,
-        orders, placeOrder, updateOrderStatus, cancelOrder,
+        orders, placeOrder, updateOrderStatus, cancelOrder, rateOrder,
         deliveryJobs, acceptJob, updateJobStatus,
         activeJob,
       }}

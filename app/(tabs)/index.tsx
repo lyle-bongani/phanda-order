@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { useRouter, Redirect } from "expo-router";
 import React, { useState } from "react";
 import {
+  Alert,
   ActivityIndicator,
   Platform,
   Pressable,
@@ -190,15 +191,27 @@ export default function BrowseScreen() {
       >
         <View style={[styles.header, { paddingTop: topPad + 12, backgroundColor: colors.card }]}>
           <View style={styles.headerTopRow}>
-            <View style={[styles.avatarCircle, { backgroundColor: colors.secondary }]}>
+            <Pressable
+              onPress={() => router.push("/(tabs)/profile")}
+              style={[styles.avatarCircle, { backgroundColor: colors.secondary }]}
+              hitSlop={8}
+            >
               <Feather name="user" size={18} color={colors.primary} />
-            </View>
-            <View style={styles.locationPill}>
+            </Pressable>
+            <Pressable
+              onPress={() => Alert.alert("Location", "Location switching will be available soon.")}
+              style={styles.locationPill}
+              hitSlop={8}
+            >
               <Ionicons name="location" size={13} color={colors.primary} />
               <Text style={[styles.locationText, { color: colors.foreground }]}>Bulawayo CBD</Text>
               <Feather name="chevron-down" size={13} color={colors.mutedForeground} />
-            </View>
-            <Pressable style={[styles.bellBtn, { backgroundColor: colors.secondary }]}>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push("/settings")}
+              style={[styles.bellBtn, { backgroundColor: colors.secondary }]}
+              hitSlop={8}
+            >
               <Feather name="bell" size={18} color={colors.primary} />
             </Pressable>
           </View>
@@ -331,11 +344,6 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingBottom: 0,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
   },
   headerTopRow: {
     flexDirection: "row",

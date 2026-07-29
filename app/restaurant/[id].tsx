@@ -196,6 +196,35 @@ export default function RestaurantDetailScreen() {
             <Text style={[styles.metaChipText, { color: colors.mutedForeground }]}>${restaurant.deliveryFee.toFixed(2)} delivery</Text>
           </View>
         </View>
+
+        {/* Compliance badges */}
+        {(restaurant.healthCertNumber || (restaurant.foodSafetyCert && restaurant.foodSafetyCert !== "none") || restaurant.cleanlinessScore) && (
+          <View style={styles.complianceRow}>
+            {restaurant.healthCertNumber ? (
+              <View style={[styles.complianceBadge, { backgroundColor: "#EAFAF1", borderColor: "#27AE60" }]}>
+                <Ionicons name="shield-checkmark-outline" size={11} color="#27AE60" />
+                <Text style={[styles.complianceBadgeText, { color: "#27AE60" }]}>Health Cert</Text>
+              </View>
+            ) : null}
+            {restaurant.foodSafetyCert === "haccp" ? (
+              <View style={[styles.complianceBadge, { backgroundColor: "#EFF6FF", borderColor: "#2563EB" }]}>
+                <Ionicons name="ribbon-outline" size={11} color="#2563EB" />
+                <Text style={[styles.complianceBadgeText, { color: "#2563EB" }]}>HACCP ZWS 749</Text>
+              </View>
+            ) : restaurant.foodSafetyCert === "fssc22000" ? (
+              <View style={[styles.complianceBadge, { backgroundColor: "#EFF6FF", borderColor: "#2563EB" }]}>
+                <Ionicons name="ribbon-outline" size={11} color="#2563EB" />
+                <Text style={[styles.complianceBadgeText, { color: "#2563EB" }]}>FSSC 22000</Text>
+              </View>
+            ) : null}
+            {restaurant.cleanlinessScore ? (
+              <View style={[styles.complianceBadge, { backgroundColor: "#FFFBEB", borderColor: "#F5A623" }]}>
+                <Ionicons name="star" size={11} color="#F5A623" />
+                <Text style={[styles.complianceBadgeText, { color: "#B45309" }]}>{restaurant.cleanlinessScore}/5 EHO</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
       </Reanimated.View>
 
       {/* Tab row */}
@@ -237,7 +266,7 @@ export default function RestaurantDetailScreen() {
         style={[styles.backBtn, { top: topPad + 12 }]}
         testID="back-btn"
       >
-        <Feather name="arrow-left" size={20} color="#C0392B" />
+        <Feather name="arrow-left" size={20} color="#1B3CC0" />
       </Pressable>
 
       {activeTab === "details" ? (
@@ -467,6 +496,17 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   metaChipText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  complianceRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  complianceBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  complianceBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   tabRow: {
     flexDirection: "row",
     paddingHorizontal: 16,
